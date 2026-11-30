@@ -1410,6 +1410,8 @@ export function Calendar() {
     });
 
   // Notes / history helpers
+  // The day the open Day/Month job is on: its own date, else the board's day.
+  const selectedDayDate = (selectedDayJob && allJobs.find((j) => j.id === selectedDayJob.id)?.date) || currentDate;
   const activeJobKey = selectedDispatchJob
     ? `dispatch:${selectedDispatchJob.id}`
     : selectedDayJob
@@ -1499,7 +1501,7 @@ export function Calendar() {
   const monthPendingView: DayJob[] = useMemo(
     () => allJobs
       .filter((j) => j.unscheduled || (j.date != null && isSameMonth(j.date, currentDate)))
-      .map((j) => ({ id: j.id, technicianId: j.technicianId, start: j.start, end: j.end, client: j.client, service: j.service, address: j.address, status: j.status, amount: j.amount, bg: j.bg, border: j.border, jobType: j.jobType, unscheduled: j.unscheduled, noTime: j.noTime })),
+      .map((j) => ({ id: j.id, num: j.num, technicianId: j.technicianId, start: j.start, end: j.end, client: j.client, service: j.service, address: j.address, status: j.status, amount: j.amount, bg: j.bg, border: j.border, jobType: j.jobType, unscheduled: j.unscheduled, noTime: j.noTime })),
     [allJobs, currentDate],
   );
   // Pending sidebar = the ACTIVE view's window of the same collection — so the
@@ -2979,43 +2981,46 @@ export function Calendar() {
             {/* Pending-jobs panel moved out to a page-level full-height sidebar
                 drawer (see `pendingPanel` above the return). */}
 
-            {selectedDayJob ? (
-              <JobInfoDrawer
-                job={{
-                  id: selectedDayJob.id,
-                  headerTitle: selectedDayJob.service || `Job #${selectedDayJob.id}`,
-                  num: realJobNum(selectedDayJob.num),
-                  client: selectedDayJob.client,
-                  service: selectedDayJob.service,
-                  address: selectedDayJob.address,
-                  status: selectedDayJob.status,
-                  technicianId: selectedDayJob.technicianId,
-                  jobType: selectedDayJob.jobType,
-                  amount: selectedDayJob.amount,
-                  unscheduled: selectedDayJob.unscheduled,
-                  startLabel: selectedDayJob.unscheduled ? "" : formatRegionalTime(selectedDayJob.start, regionalSettings),
-                  endLabel: selectedDayJob.unscheduled ? "" : formatRegionalTime(selectedDayJob.end, regionalSettings),
-                  dateLabel: selectedDayJob.unscheduled ? "" : format(currentDate, "dd-MM-yyyy"),
-                  durationLabel: String(Math.max(0, selectedDayJob.end - selectedDayJob.start)),
-                  ...seriesFields(selectedDayJob.id),
-                }}
-                jobTypes={jobTypes}
-                onClose={() => setSelectedDayJob(null)}
-                onStatus={(s) => updateDayStatus(selectedDayJob.id, s)}
-                onType={(t) => { patchJob(selectedDayJob.id, { jobType: t }); setSelectedDayJob((j) => (j ? { ...j, jobType: t } : j)); }}
-                onTechnician={(tid) => { const job = selectedDayJob; offlineGuard(job.technicianId, "Reassign", () => { patchJob(job.id, { technicianId: tid }); setSelectedDayJob((j) => (j ? { ...j, technicianId: tid } : j)); }); }}
-                onEdit={() => setFullEditDraft({ view: "day", job: selectedDayJob, dateStr: format(currentDate, "yyyy-MM-dd") })}
-                onReopen={() => updateDayStatus(selectedDayJob.id, "Scheduled")}
-                notes={notesForActive}
-                noteDraft={noteDraft}
-                setNoteDraft={setNoteDraft}
-                addNote={addNote}
-                history={historyForActive}
-              />
-            ) : null}
 
           </div>
         )}
+
+        {/* The Day board's job drawer. Also opens from a Pending card on Month, where
+            the board has no drawer of its own; it is an overlay, so it sits out here. */}
+        {viewMode !== "week" && selectedDayJob ? (
+          <JobInfoDrawer
+            job={{
+              id: selectedDayJob.id,
+              headerTitle: selectedDayJob.service || `Job #${selectedDayJob.id}`,
+              num: realJobNum(selectedDayJob.num),
+              client: selectedDayJob.client,
+              service: selectedDayJob.service,
+              address: selectedDayJob.address,
+              status: selectedDayJob.status,
+              technicianId: selectedDayJob.technicianId,
+              jobType: selectedDayJob.jobType,
+              amount: selectedDayJob.amount,
+              unscheduled: selectedDayJob.unscheduled,
+              startLabel: selectedDayJob.unscheduled ? "" : formatRegionalTime(selectedDayJob.start, regionalSettings),
+              endLabel: selectedDayJob.unscheduled ? "" : formatRegionalTime(selectedDayJob.end, regionalSettings),
+              dateLabel: selectedDayJob.unscheduled ? "" : format(selectedDayDate, "dd-MM-yyyy"),
+              durationLabel: String(Math.max(0, selectedDayJob.end - selectedDayJob.start)),
+              ...seriesFields(selectedDayJob.id),
+            }}
+            jobTypes={jobTypes}
+            onClose={() => setSelectedDayJob(null)}
+            onStatus={(s) => updateDayStatus(selectedDayJob.id, s)}
+            onType={(t) => { patchJob(selectedDayJob.id, { jobType: t }); setSelectedDayJob((j) => (j ? { ...j, jobType: t } : j)); }}
+            onTechnician={(tid) => { const job = selectedDayJob; offlineGuard(job.technicianId, "Reassign", () => { patchJob(job.id, { technicianId: tid }); setSelectedDayJob((j) => (j ? { ...j, technicianId: tid } : j)); }); }}
+            onEdit={() => setFullEditDraft({ view: "day", job: selectedDayJob, dateStr: format(selectedDayDate, "yyyy-MM-dd") })}
+            onReopen={() => updateDayStatus(selectedDayJob.id, "Scheduled")}
+            notes={notesForActive}
+            noteDraft={noteDraft}
+            setNoteDraft={setNoteDraft}
+            addNote={addNote}
+            history={historyForActive}
+          />
+        ) : null}
 
       </div>
 
