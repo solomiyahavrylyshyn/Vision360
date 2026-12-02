@@ -86,7 +86,43 @@ export const teamRolesStore = {
     });
     return changes.length;
   },
+  /** How many people have the role (Manage team counts by the role's name). */
+  peopleIn: (name: string) => teamStore.getSnapshot().filter((m) => m.role.toLowerCase() === name.toLowerCase()).length,
+  /** Is the name free? A role is found by its name, so two can't share one. */
+  nameTaken: (name: string, exceptId?: string) =>
+    state.roles.some((r) => r.id !== exceptId && r.name.trim().toLowerCase() === name.trim().toLowerCase()),
+  /** A new custom role — from Roles → Create role, or "Save as new role" on Invite user. */
+  create(name: string, perms: PermissionsState, from: string, actor = CURRENT_USER.name): TeamRole {
+    const role: TeamRole = { id: `role-${Date.now().toString(36)}`, name: name.trim(), perms };
+    commit({
+      roles: [...state.roles, role],
+      activity: [{ id: `ra${Date.now()}`, roleId: role.id, actor, text: `created the role from ${from}`, at: new Date().toISOString() }, ...state.activity],
+    });
+    return role;
+  },
+  /** Rename a custom role; its people keep it, under the new name. */
+  rename(roleId: string, name: string, actor = CURRENT_USER.name) {
+    const role = state.roles.find((r) => r.id === roleId);
+    const next = name.trim();
+    if (!role || role.builtIn || !next || next === role.name) return;
+    teamStore.set((team) => team.map((m) => (m.role.toLowerCase() === role.name.toLowerCase() ? { ...m, role: next } : m)));
+    commit({
+      roles: state.roles.map((r) => (r.id === roleId ? { ...r, name: next } : r)),
+      activity: [{ id: `ra${Date.now()}`, roleId, actor, text: `renamed the role from ${role.name} to ${next}`, at: new Date().toISOString() }, ...state.activity],
+    });
+  },
+  /** Delete a custom role nobody has. */
+  remove(roleId: string) {
+    const role = state.roles.find((r) => r.id === roleId);
+    if (!role || role.builtIn || teamRolesStore.peopleIn(role.name) > 0) return false;
+    commit({ roles: state.roles.filter((r) => r.id !== roleId), activity: state.activity.filter((a) => a.roleId !== roleId) });
+    return true;
+  },
 };
+
+/** Admin and Employee are view only for now (whether they can be changed is open with Marek).
+ *  Technician is built in too, but its levels can be changed; it can't be renamed or deleted. */
+export const isViewOnlyRole = (r: TeamRole) => r.id === "admin" || r.id === "employee";
 
 // ── Human-readable differences ───────────────────────────────────────────────
 const MODULES: { key: keyof PermissionsState; name: string }[] = [

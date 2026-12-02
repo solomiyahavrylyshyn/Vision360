@@ -1,4 +1,4 @@
-﻿import { useState, useEffect } from "react";
+﻿import { useState, useSyncExternalStore } from "react";
 import { useNavigate } from "react-router";
 import { toast } from "sonner";
 import { Button } from "../components/ui/button";
@@ -11,9 +11,11 @@ import { CustomFieldInputs, type CfValues } from "../components/CustomFields";
 // Manage team so both forms present identical permissions + report access.
 import {
   PermissionsEditor, Radio,
-  employeePreset, adminPreset, ensureItemsPerm, loadCustomPresets, saveCustomPresets,
   type PermissionsState, type CustomPreset, type PresetId,
 } from "../components/PermissionsEditor";
+// Roles live in Manage team → Roles. Here the admin only picks one; if he changes its
+// permissions, he saves them as a new role, and the role he started from stays as it was.
+import { teamRolesStore, describeChanges } from "../stores/teamRolesStore";
 
 // ─── Component ───────────────────────────────────────────────────────────────
 export function NewUser() {
@@ -30,21 +32,36 @@ export function NewUser() {
   const [country, setCountry] = useState("United States");
   const [laborCost, setLaborCost] = useState("0.00");
 
-  // Permissions
-  const [preset, setPreset] = useState<PresetId>("employee");
-  const [perms, setPerms] = useState<PermissionsState>(employeePreset);
+  // Permissions: the role, and its permissions as shown for review.
+  const { roles } = useSyncExternalStore(teamRolesStore.subscribe, teamRolesStore.getSnapshot);
+  const [roleId, setRoleId] = useState("employee");
+  const role = roles.find((r) => r.id === roleId) ?? roles[0];
+  const [perms, setPerms] = useState<PermissionsState>(() => teamRolesStore.getSnapshot().roles.find((r) => r.id === "employee")?.perms ?? roles[0].perms);
+  const [newRoleName, setNewRoleName] = useState("");
+  const changes = describeChanges(role.perms, perms);
+  const pickRole = (id: string) => {
+    const r = roles.find((x) => x.id === id);
+    if (!r) return;
+    setRoleId(id);
+    setPerms(r.perms);
+    setNewRoleName("");
+  };
+  const saveAsNewRole = () => {
+    const name = newRoleName.trim();
+    if (!name) { toast.error("Give the new role a name"); return; }
+    if (teamRolesStore.nameTaken(name)) { toast.error(`There is already a role called ${name}`); return; }
+    const created = teamRolesStore.create(name, perms, role.name);
+    setRoleId(created.id);
+    setNewRoleName("");
+    toast.success(`${created.name} saved as a new role · ${role.name} is unchanged`);
+  };
+  // PermissionsEditor's preset props, unused here: the role list above replaces the presets.
+  const [preset, setPreset] = useState<PresetId>("custom");
   // Per-report access (RPT-2) — revealed when the Reports permission is on.
   const [reportAccess, setReportAccess] = useState<Record<string, boolean>>(
     () => Object.fromEntries(allReportNames.map((n) => [n, true])),
   );
-  const [customPresets, setCustomPresets] = useState<CustomPreset[]>(() =>
-    loadCustomPresets().map(cp => ({ ...cp, permissions: ensureItemsPerm(cp.permissions) })),
-  );
-
-  // Persist custom presets
-  useEffect(() => {
-    saveCustomPresets(customPresets);
-  }, [customPresets]);
+  const [customPresets, setCustomPresets] = useState<CustomPreset[]>([]);
 
   // Communications
   const [language, setLanguage] = useState<"english" | "spanish">("english");
@@ -58,9 +75,14 @@ export function NewUser() {
       toast.error("Full name and email are required");
       return;
     }
+    // A person always has his role's rights, so changed permissions must become a role first.
+    if (changes.length) {
+      toast.error("Save the changed permissions as a new role first");
+      document.getElementById("new-role-box")?.scrollIntoView({ behavior: "smooth", block: "center" });
+      return;
+    }
     // The invited person shows up in Manage team right away, with their custom fields.
-    const roleLabel = preset === "admin" ? "Admin" : preset === "employee" ? "Employee" : preset === "technician" ? "Technician"
-      : customPresets.find((cp) => cp.id === preset)?.name ?? "Employee";
+    const roleLabel = role.name;
     const rate = Number(laborCost) > 0 ? `$${Number(laborCost)}/hr` : "$0/hr";
     teamStore.add({
       name: fullName.trim(),
@@ -221,9 +243,44 @@ export function NewUser() {
 
               {/* ── Permissions ───────────────────────────────────── */}
               <section className="border border-[#E5E7EB] rounded-xl p-6">
-                <h2 className="text-[18px] text-[#1A2332] mb-5" style={{ fontWeight: 700 }}>Permissions</h2>
+                <h2 className="text-[18px] text-[#1A2332] mb-1" style={{ fontWeight: 700 }}>Role</h2>
+                <p className="text-[12px] text-[#6B7280] mb-3">
+                  He gets the role's rights. To change a role for everyone in it, go to Manage team → Roles.
+                </p>
+                <div className="flex flex-col gap-2 pb-5">
+                  {roles.map((r) => (
+                    <Radio key={r.id} checked={roleId === r.id} onClick={() => pickRole(r.id)} label={r.name} />
+                  ))}
+                </div>
 
+                {changes.length > 0 && (
+                  <div id="new-role-box" className="mb-5 rounded-lg border border-[#F5D08A] bg-[#FFFBEB] px-4 py-3">
+                    <div className="text-[14px] text-[#1A2332]" style={{ fontWeight: 600 }}>
+                      You changed {changes.length === 1 ? "a permission" : `${changes.length} permissions`} of {role.name}
+                    </div>
+                    <p className="mt-0.5 text-[13px] text-[#374151]">
+                      Save them as a new role to invite him with them. {role.name} itself doesn't change.
+                    </p>
+                    <div className="mt-2.5 flex flex-wrap items-center gap-2">
+                      <Input
+                        value={newRoleName}
+                        onChange={(e) => setNewRoleName(e.target.value)}
+                        onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); saveAsNewRole(); } }}
+                        placeholder="New role name, e.g. Senior Technician"
+                        className="h-9 w-[280px] border-[#E5E7EB] bg-white text-[14px]"
+                      />
+                      <Button type="button" onClick={saveAsNewRole} className="h-9 bg-[#4A6FA5] px-4 text-white hover:bg-[#3d5a85]">Save as new role</Button>
+                      <button type="button" onClick={() => setPerms(role.perms)} className="text-[13px] text-[#4A6FA5] hover:underline" style={{ fontWeight: 500 }}>
+                        Undo changes
+                      </button>
+                    </div>
+                  </div>
+                )}
+
+                <h3 className="text-[14px] text-[#1A2332] mb-1" style={{ fontWeight: 600 }}>{role.name}'s permissions</h3>
+                <p className="text-[12px] text-[#6B7280] mb-1">Review what he will be able to do.</p>
                 <PermissionsEditor
+                  hidePresets
                   preset={preset}
                   setPreset={setPreset}
                   perms={perms}
