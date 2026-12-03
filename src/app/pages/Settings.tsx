@@ -2755,6 +2755,7 @@ export function Settings() {
   // Team custom fields (Settings → General → Custom fields → Team): extra columns.
   const teamCfColumns = customFields.team.map((f, i) => ({ f, i })).filter(({ f }) => isFieldOn(f));
   const [teamSearch, setTeamSearch] = useState("");
+  const [teamTilesChangedOnly, setTeamTilesChangedOnly] = useState(false);
   const [inviteOpen, setInviteOpen] = useState(false);
   const [teamRowMenu, setTeamRowMenu] = useState<string | null>(null);
   const [permissionRoles, setPermissionRoles] = useState<PermissionRole[]>(defaultPermissionRoles);
@@ -2885,7 +2886,19 @@ export function Settings() {
     setTeam(prev => prev.map(member => member.role === roleLabel ? { ...member, role: "Employee" } : member));
     setInvite(prev => prev.role === roleLabel ? { ...prev, role: "Employee" } : prev);
   };
+  // Users list: a person whose Home tiles differ from his role's gets a mark, so the one
+  // changed person stands out among many in the same role (Marek, 03.12).
+  const tileOverridesAll = useSyncExternalStore(homeTilesStore.subscribe, homeTilesStore.getSnapshot);
+  const tilesChangedFor = (email: string, roleName: string) => {
+    const own = tileOverridesAll[email.trim().toLowerCase()];
+    if (!own || !Object.keys(own).length) return false;
+    const role = teamRoles.find(r => r.name.toLowerCase() === roleName.toLowerCase());
+    const base = normalizeTiles(role?.perms.mobileApp?.homeTiles, defaultTilesForRole(roleName));
+    return effectiveTiles(base, own).some((t, i) => t !== base[i]);
+  };
+  const tilesChangedCount = team.filter(m => tilesChangedFor(m.email, m.role)).length;
   const filteredTeam = team.filter(m => {
+    if (teamTilesChangedOnly && !tilesChangedFor(m.email, m.role)) return false;
     const q = teamSearch.trim().toLowerCase();
     if (!q) return true;
     return (
@@ -2904,16 +2917,6 @@ export function Settings() {
   // The invited / edited person's role, for its Home tiles and the Role list.
   const inviteRole = teamRoles.find(r => r.name.toLowerCase() === invite.role.toLowerCase());
   const inviteRoleTiles = normalizeTiles(inviteRole?.perms.mobileApp?.homeTiles, defaultTilesForRole(invite.role));
-  // Users list: a person whose Home tiles differ from his role's gets a mark, so the one
-  // changed person stands out among many in the same role (Marek, 03.12).
-  const tileOverridesAll = useSyncExternalStore(homeTilesStore.subscribe, homeTilesStore.getSnapshot);
-  const tilesChangedFor = (email: string, roleName: string) => {
-    const own = tileOverridesAll[email.trim().toLowerCase()];
-    if (!own || !Object.keys(own).length) return false;
-    const role = teamRoles.find(r => r.name.toLowerCase() === roleName.toLowerCase());
-    const base = normalizeTiles(role?.perms.mobileApp?.homeTiles, defaultTilesForRole(roleName));
-    return effectiveTiles(base, own).some((t, i) => t !== base[i]);
-  };
   const inviteUsesApp = inviteRole?.perms.mobileApp?.enabled ?? true;
   const roleOptions = [...teamRoles.map(r => r.name), ...(teamRoles.some(r => r.name.toLowerCase() === invite.role.toLowerCase()) ? [] : [invite.role])];
   const setPersonTile = (place: number, tile: number | null) => {
@@ -3671,6 +3674,20 @@ export function Settings() {
                       className="h-9 w-full rounded-lg border border-[#E5E7EB] bg-white pl-8 pr-3 text-[14px] text-[#1A2332] placeholder:text-[#6B7280] outline-none focus:border-[#4A6FA5] shadow-[0_1px_2px_rgba(0,0,0,0.05)]"
                     />
                   </div>
+                  <button
+                    type="button"
+                    aria-pressed={teamTilesChangedOnly}
+                    onClick={() => setTeamTilesChangedOnly(v => !v)}
+                    title="Show only people whose Home tiles differ from their role's"
+                    className={`h-9 px-3 flex items-center gap-1.5 rounded-lg border text-[14px] transition-colors shrink-0 ${teamTilesChangedOnly ? "border-[#D97706] bg-[#FEF3E2] text-[#8A6114]" : "border-[#E5E7EB] bg-white text-[#1A2332] hover:bg-[#F5F7FA]"}`}
+                    style={{ fontWeight: 500 }}
+                  >
+                    <span className="material-icons text-[#D97706]" style={{ fontSize: "16px" }}>error_outline</span>
+                    Changed from role default
+                    <span className="ml-0.5 rounded-full bg-[#F3F4F6] px-1.5 text-[12px] text-[#546478]">{tilesChangedCount}</span>
+                    {teamTilesChangedOnly && <span className="material-icons" style={{ fontSize: "15px" }}>close</span>}
+                  </button>
+                  <div className="flex-1" />
                   <div className="flex items-center gap-3">
                     <button
                       type="button"
@@ -3715,7 +3732,7 @@ export function Settings() {
                     {filteredTeam.length === 0 ? (
                       <tr>
                         <td colSpan={6 + teamCfColumns.length} className="px-4 py-8 text-center text-[13px] text-[#9CA3AF]">
-                          No users match "{teamSearch}".
+                          {teamTilesChangedOnly && !teamSearch.trim() ? "Nobody's Home tiles differ from their role's." : `No users match "${teamSearch}".`}
                         </td>
                       </tr>
                     ) : filteredTeam.map((member, idx) => {
