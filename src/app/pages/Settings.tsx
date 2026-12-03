@@ -2904,6 +2904,16 @@ export function Settings() {
   // The invited / edited person's role, for its Home tiles and the Role list.
   const inviteRole = teamRoles.find(r => r.name.toLowerCase() === invite.role.toLowerCase());
   const inviteRoleTiles = normalizeTiles(inviteRole?.perms.mobileApp?.homeTiles, defaultTilesForRole(invite.role));
+  // Users list: a person whose Home tiles differ from his role's gets a mark, so the one
+  // changed person stands out among many in the same role (Marek, 03.12).
+  const tileOverridesAll = useSyncExternalStore(homeTilesStore.subscribe, homeTilesStore.getSnapshot);
+  const tilesChangedFor = (email: string, roleName: string) => {
+    const own = tileOverridesAll[email.trim().toLowerCase()];
+    if (!own || !Object.keys(own).length) return false;
+    const role = teamRoles.find(r => r.name.toLowerCase() === roleName.toLowerCase());
+    const base = normalizeTiles(role?.perms.mobileApp?.homeTiles, defaultTilesForRole(roleName));
+    return effectiveTiles(base, own).some((t, i) => t !== base[i]);
+  };
   const inviteUsesApp = inviteRole?.perms.mobileApp?.enabled ?? true;
   const roleOptions = [...teamRoles.map(r => r.name), ...(teamRoles.some(r => r.name.toLowerCase() === invite.role.toLowerCase()) ? [] : [invite.role])];
   const setPersonTile = (place: number, tile: number | null) => {
@@ -3712,7 +3722,20 @@ export function Settings() {
                       const rowKey = `${member.email}-${idx}`;
                       return (
                         <tr key={rowKey} className="border-b border-[#E5E7EB] last:border-b-0">
-                          <td className="px-2 text-[14px] text-[#1A2332]" style={{ height: 36 }}>{member.name}</td>
+                          <td className="px-2 text-[14px] text-[#1A2332]" style={{ height: 36 }}>
+                            <span className="inline-flex items-center gap-1.5">
+                              {member.name}
+                              {tilesChangedFor(member.email, member.role) && (
+                                <span
+                                  className="material-icons leading-none text-[#D97706] cursor-help" style={{ fontSize: "16px" }}
+                                  title="Home tiles changed from role default"
+                                  aria-label="Home tiles changed from role default"
+                                >
+                                  error_outline
+                                </span>
+                              )}
+                            </span>
+                          </td>
                           <td className="px-2 text-[14px] text-[#1A2332]" style={{ height: 36 }}>{member.username}</td>
                           <td className="px-2 text-[14px] text-[#1A2332]" style={{ height: 36 }}>{member.phone}</td>
                           <td className="px-2 text-[14px] text-[#1A2332]" style={{ height: 36 }}>{member.email}</td>
