@@ -6,6 +6,8 @@
 import { useState } from "react";
 import { toast } from "sonner";
 import { ReportAccessPanel } from "./ReportAccessPanel";
+import { HomeTilesGrid, CATALOG_NOTE } from "./HomeTilesGrid";
+import { normalizeTiles, tileCount, TILE_COUNT_HINT, type HomeTiles } from "../constants/homeTiles";
 
 // ─── Types ───────────────────────────────────────────────────────────────────
 export type BuiltInPreset = "admin" | "employee" | "technician" | "custom";
@@ -66,10 +68,14 @@ export interface MobileAppPerms {
   modules: { mySchedule: boolean; priceBook: boolean };
   photoQuality: "fast" | "balanced" | "high";
   language: "en" | "es";
+  /** Home tiles in the app: the tile number in places 1..4, null = empty (see constants/homeTiles).
+   *  Optional so roles saved before it still load — teamRolesStore fills it from the role's defaults. */
+  homeTiles?: HomeTiles;
 }
 
 export const defaultMobileApp: MobileAppPerms = {
   enabled: true, jobsScope: "active", modules: { mySchedule: true, priceBook: true }, photoQuality: "balanced", language: "en",
+  homeTiles: [1, 2, 3, 4],
 };
 
 export interface CustomPreset {
@@ -104,7 +110,7 @@ export const employeePreset: PermissionsState = {
  *  active jobs only, My schedule + Price book, Balanced photos, English. */
 export const technicianPreset: PermissionsState = {
   ...employeePreset,
-  mobileApp: { enabled: true, jobsScope: "active", modules: { mySchedule: true, priceBook: true }, photoQuality: "balanced", language: "en" },
+  mobileApp: { enabled: true, jobsScope: "active", modules: { mySchedule: true, priceBook: true }, photoQuality: "balanced", language: "en", homeTiles: [1, 2, 5, 6] },
   webApp: false,
   setInvoiceStatus: false,
 };
@@ -281,9 +287,15 @@ export function PermissionsEditor({
   customPresets,
   setCustomPresets,
   hidePresets,
+  showHomeTiles,
+  homeTilesNote,
 }: {
   /** Role editor (Manage team → Roles): no preset picker. */
   hidePresets?: boolean;
+  /** Role editor: pick the Home tiles in the app (on a person they're shown in Edit user instead). */
+  showHomeTiles?: boolean;
+  /** Under the tiles, e.g. who in the role has a place changed for him. */
+  homeTilesNote?: React.ReactNode;
   preset: PresetId;
   setPreset: (p: PresetId) => void;
   perms: PermissionsState;
@@ -487,6 +499,20 @@ export function PermissionsEditor({
                     <Radio checked={m.language === "en"} onClick={() => setM({ language: "en" })} label="English" />
                     <Radio checked={m.language === "es"} onClick={() => setM({ language: "es" })} label="Spanish" />
                   </SettingRow>
+                  {showHomeTiles && (() => {
+                    const tiles = normalizeTiles(m.homeTiles, defaultMobileApp.homeTiles!);
+                    return (
+                      <div className="py-3">
+                        <div className="text-[13px] text-[#1A2332]" style={{ fontWeight: 500 }}>Home tiles in the app</div>
+                        <div className="mb-2 text-[12px] text-[#6B7280]">4 places on the app's Home. Pick a tile for each place, or leave it empty.</div>
+                        <HomeTilesGrid tiles={tiles} onChange={(i, t) => setM({ homeTiles: tiles.map((x, j) => (j === i ? t : x)) })} />
+                        <div className="mt-2 text-[12px] text-[#6B7280]">{TILE_COUNT_HINT}</div>
+                        {tileCount(tiles) === 0 && <div className="mt-1 text-[12px] text-[#DC2626]" style={{ fontWeight: 500 }}>Pick at least 1 tile.</div>}
+                        <div className="mt-1 text-[12px] text-[#6B7280]">{CATALOG_NOTE}</div>
+                        {homeTilesNote}
+                      </div>
+                    );
+                  })()}
                 </>
               )}
               <SettingRow label="Can use the web app">

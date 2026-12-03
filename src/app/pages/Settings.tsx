@@ -43,6 +43,9 @@ import { notificationGroups } from "../constants/notificationEvents";
 import { notificationDefaultsStore } from "../stores/notificationDefaultsStore";
 import { jobSignSettingsStore, MOMENT_LABEL, type SignMoment } from "../stores/jobSignaturesStore";
 import { teamRolesStore } from "../stores/teamRolesStore";
+import { homeTilesStore, effectiveTiles, type TileOverrides } from "../stores/homeTilesStore";
+import { HomeTilesGrid, CATALOG_NOTE } from "../components/HomeTilesGrid";
+import { normalizeTiles, defaultTilesForRole, tileCount, TILE_COUNT_HINT } from "../constants/homeTiles";
 import { fieldSettingsStore, FIELD_LIMITS } from "../stores/fieldStore";
 import { TeamRolesPanel } from "../components/TeamRolesPanel";
 import { TeamDevicesPage } from "../components/MemberDevicesPanel";
@@ -2768,6 +2771,11 @@ export function Settings() {
   // are the modal's working copy; saved states live in `memberPerms` by email.
   const [editPreset, setEditPreset] = useState<PresetId>("employee");
   const [editUserPerms, setEditUserPerms] = useState<PermissionsState>(employeePreset);
+  // Home tiles in the app: the role's 4 tiles, with places changed for this person only
+  // (homeTilesStore). Working copy here; saved with the modal's Save changes / Send invite.
+  const { roles: teamRoles } = useSyncExternalStore(teamRolesStore.subscribe, teamRolesStore.getSnapshot);
+  const [tileOverrides, setTileOverrides] = useState<TileOverrides>({});
+  const [tileOverrideOn, setTileOverrideOn] = useState(false);
   const [teamTab, setTeamTab] = useState<"users" | "roles" | "devices">("users");
   const [devicesMember, setDevicesMember] = useState("all");
   const [memberPerms, setMemberPerms] = useState<Record<string, { preset: PresetId; perms: PermissionsState }>>({});
@@ -2892,7 +2900,25 @@ export function Settings() {
     groups[row.area] = [...(groups[row.area] ?? []), { row, index }];
     return groups;
   }, {});
-  const closeInvite = () => { setInvite(emptyInvite); setEditingKey(null); setInviteOpen(false); };
+  const closeInvite = () => { setInvite(emptyInvite); setEditingKey(null); setInviteOpen(false); setTileOverrides({}); setTileOverrideOn(false); };
+  // The invited / edited person's role, for its Home tiles and the Role list.
+  const inviteRole = teamRoles.find(r => r.name.toLowerCase() === invite.role.toLowerCase());
+  const inviteRoleTiles = normalizeTiles(inviteRole?.perms.mobileApp?.homeTiles, defaultTilesForRole(invite.role));
+  const inviteUsesApp = inviteRole?.perms.mobileApp?.enabled ?? true;
+  const roleOptions = [...teamRoles.map(r => r.name), ...(teamRoles.some(r => r.name.toLowerCase() === invite.role.toLowerCase()) ? [] : [invite.role])];
+  const setPersonTile = (place: number, tile: number | null) => {
+    const next = { ...tileOverrides };
+    if (tile === inviteRoleTiles[place]) delete next[String(place + 1)];
+    else next[String(place + 1)] = tile;
+    // A person has 1 to 4 tiles.
+    if (tileCount(effectiveTiles(inviteRoleTiles, next)) === 0) { toast.error("Keep at least 1 tile"); return; }
+    setTileOverrides(next);
+  };
+  const resetPersonTile = (place: number) => {
+    const { [String(place + 1)]: _gone, ...rest } = tileOverrides;
+    if (tileCount(effectiveTiles(inviteRoleTiles, rest)) === 0) { toast.error("Keep at least 1 tile"); return; }
+    setTileOverrides(rest);
+  };
   const editMember = (member: { name: string; email: string; role: AppRole; rate: string; customFields?: CfValues }) => {
     setEditingKey(member.email);
     setInvite({ name: member.name, email: member.email, role: member.role, rate: member.rate, customFields: member.customFields ?? {} });
@@ -2906,6 +2932,8 @@ export function Settings() {
       const d = presetForRole(member.role);
       setEditPreset(d.preset); setEditUserPerms(role ? role.perms : d.perms);
     }
+    const own = homeTilesStore.of(member.email);
+    setTileOverrides(own); setTileOverrideOn(Object.keys(own).length > 0);
     setInviteOpen(true);
   };
   const submitInvite = () => {
@@ -2928,6 +2956,8 @@ export function Settings() {
       next[invite.email.trim()] = { preset: editPreset, perms: editUserPerms };
       return next;
     });
+    // Home tiles changed for this person only (none = he follows his role).
+    homeTilesStore.set(invite.email.trim(), tileOverrideOn ? tileOverrides : {}, editingKey ?? undefined);
     if (editingKey) {
       // Edit existing member — update by original email, preserving username/phone/status.
       setTeam(prev => prev.map(m => m.email === editingKey
@@ -3837,8 +3867,9 @@ export function Settings() {
                               onChange={e => setInvite({ ...invite, role: e.target.value as AppRole })}
                               className="h-9 w-full rounded-lg border border-[#E5E7EB] bg-white pl-3 pr-8 text-[14px] text-[#1A2332] outline-none focus:border-[#4A6FA5] shadow-[0_1px_2px_rgba(0,0,0,0.05)] appearance-none cursor-pointer"
                             >
-                              {permissionRoles.map(role => (
-                                <option key={role.id} value={role.label}>{role.label}</option>
+                              {/* Roles from Manage team → Roles. */}
+                              {roleOptions.map(name => (
+                                <option key={name} value={name}>{name}</option>
                               ))}
                             </select>
                             <span className="material-icons pointer-events-none absolute right-2 top-1/2 -translate-y-1/2 text-[#6B7280]" style={{ fontSize: "16px" }}>expand_more</span>
@@ -3863,6 +3894,43 @@ export function Settings() {
                           onChange={(next) => setInvite({ ...invite, customFields: next })}
                         />
                       )}
+                      {/* Home tiles in the app: from the role; a place can be changed for this person only. */}
+                      <div className="rounded-xl border border-[#E5E7EB] p-4">
+                        <h4 className="text-[15px] text-[#1A2332]" style={{ fontWeight: 700 }}>Home tiles</h4>
+                        <p className="mt-0.5 mb-3 text-[12px] text-[#6B7280]">The 4 tiles on the app's Home come from the role, {invite.role}.</p>
+                        {!inviteUsesApp ? (
+                          <p className="text-[13px] text-[#6B7280]">{invite.role} doesn't use the technician app.</p>
+                        ) : (
+                          <>
+                            <label className="mb-3 flex cursor-pointer items-center gap-2 text-[13px] text-[#1A2332]" style={{ fontWeight: 500 }}>
+                              <input
+                                type="checkbox"
+                                checked={tileOverrideOn}
+                                onChange={e => { setTileOverrideOn(e.target.checked); if (!e.target.checked) setTileOverrides({}); }}
+                                className="h-4 w-4 accent-[#4A6FA5]"
+                              />
+                              Override for this person
+                            </label>
+                            {tileOverrideOn ? (
+                              <HomeTilesGrid
+                                tiles={effectiveTiles(inviteRoleTiles, tileOverrides)}
+                                onChange={setPersonTile}
+                                changed={inviteRoleTiles.map((_, i) => String(i + 1) in tileOverrides)}
+                                roleTiles={inviteRoleTiles}
+                                onReset={resetPersonTile}
+                              />
+                            ) : (
+                              <HomeTilesGrid tiles={inviteRoleTiles} />
+                            )}
+                            <p className="mt-2 text-[12px] text-[#6B7280]">
+                              {TILE_COUNT_HINT}{tileOverrideOn ? " Places you change here are for this person only; the other places follow the role." : ""}
+                            </p>
+                            <p className="mt-1 text-[12px] text-[#6B7280]">
+                              {CATALOG_NOTE}
+                            </p>
+                          </>
+                        )}
+                      </div>
                       {/* Permissions (FR-2b) — the same full RBAC editor as the
                           Invite-user page; Report access appears inside it when
                           the Reports permission is on. */}

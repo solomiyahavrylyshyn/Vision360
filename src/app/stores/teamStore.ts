@@ -21,10 +21,19 @@ export interface TeamMember {
 const TECH_DEMO: TeamMember = { name: "Gary Wells", username: "wells.gary", phone: "+1-813-555-0142", email: "gary@omega-home.com", role: "Technician", rate: "$30/hr", status: "Active" };
 // Warranty technician — his role can see all his own jobs in the app, not only dispatched ones.
 const WARRANTY_DEMO: TeamMember = { name: "Tom Richards", username: "richards.tom", phone: "+1-813-555-0167", email: "tom@omega-home.com", role: "Warranty Technician", rate: "$32/hr", status: "Active" };
-/** Lists saved before these roles existed get the demo technicians. */
+// One person per role with its own Home tiles (Marek, Dec 2026). Mike Ross is the
+// sales-minded installer: empty place 3 filled with #2 for him only (see homeTilesStore).
+const TILE_DEMO: TeamMember[] = [
+  { name: "Sarah Mitchell", username: "mitchell.sarah", phone: "+1-813-555-0121", email: "sarah@omega-home.com", role: "Salesperson", rate: "$30/hr", status: "Active" },
+  { name: "Carlos Rivera", username: "rivera.carlos", phone: "+1-813-555-0135", email: "carlos@omega-home.com", role: "Field Installer", rate: "$29/hr", status: "Active" },
+  { name: "Mike Ross", username: "ross.mike", phone: "+1-813-555-0156", email: "mike@omega-home.com", role: "Field Installer", rate: "$29/hr", status: "Active" },
+  { name: "Linda Brooks", username: "brooks.linda", phone: "+1-813-555-0173", email: "linda@omega-home.com", role: "Manager", rate: "$40/hr", status: "Active" },
+  { name: "Leo Grant", username: "grant.leo", phone: "+1-813-555-0189", email: "leo@omega-home.com", role: "Helper", rate: "$22/hr", status: "Active" },
+];
+/** Lists saved before these roles existed get the demo people. */
 const withTechDemo = (list: TeamMember[]): TeamMember[] => {
   let out = list.some((m) => m.role === "Technician" || m.email === TECH_DEMO.email) ? list : [...list, TECH_DEMO];
-  if (!out.some((m) => m.email === WARRANTY_DEMO.email)) out = [...out, WARRANTY_DEMO];
+  for (const d of [WARRANTY_DEMO, ...TILE_DEMO]) if (!out.some((m) => m.email === d.email)) out = [...out, d];
   return out;
 };
 
@@ -34,6 +43,7 @@ const SEED: TeamMember[] = [
   { name: "Elliot Harper", username: "harper.elliot", phone: "+1-813-555-0198", email: "elliot@omega-home.com", role: "Dispatcher", rate: "$32/hr", status: "Active" },
   TECH_DEMO,
   WARRANTY_DEMO,
+  ...TILE_DEMO,
 ];
 
 const STORAGE_KEY = "vision360.team.v1";

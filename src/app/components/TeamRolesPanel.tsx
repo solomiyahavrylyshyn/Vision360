@@ -8,7 +8,8 @@
 //     view only; Technician's levels can be changed; a custom role can also be
 //     renamed and deleted (once nobody has it);
 //   • Create role: start from any role, change the permissions, name it, save.
-// Your own role is read-only. No Home tiles here: they're fixed per role (A12, Nov 2).
+// Your own role is read-only. Mobile app → Home tiles in the app: the role's 4
+// tiles (Marek, Dec 2026); a person can have a place changed in Edit user.
 import { useState, useSyncExternalStore } from "react";
 import { toast } from "sonner";
 import { PermissionsEditor, type PermissionsState, type PresetId, type CustomPreset } from "./PermissionsEditor";
@@ -17,6 +18,11 @@ import {
   type TeamRole,
 } from "../stores/teamRolesStore";
 import { teamStore } from "../stores/teamStore";
+import { homeTilesStore } from "../stores/homeTilesStore";
+import { normalizeTiles, tileCount } from "../constants/homeTiles";
+
+/** A role that uses the app has 1 to 4 Home tiles. */
+const noTiles = (p: PermissionsState) => !!p.mobileApp?.enabled && tileCount(normalizeTiles(p.mobileApp.homeTiles, [])) === 0;
 
 type View = { kind: "list" } | { kind: "role"; id: string } | { kind: "create" };
 
@@ -112,6 +118,7 @@ function RoleEditor({ role, count, onBack }: { role: TeamRole; count: number; on
       if (teamRolesStore.nameTaken(name, role.id)) { toast.error(`There is already a role called ${name.trim()}`); return; }
     }
     if (!changes.length && !renamed) { toast("Nothing changed"); onBack(); return; }
+    if (noTiles(perms)) { toast.error("Pick at least 1 Home tile"); return; }
     // Changing the rights of people who have the role is a deliberate step: say how many.
     if (changes.length && count > 0) setConfirm("save");
     else doSave();
@@ -159,7 +166,7 @@ function RoleEditor({ role, count, onBack }: { role: TeamRole; count: number; on
       )}
 
       <fieldset disabled={viewOnly} className={viewOnly ? "pointer-events-none opacity-70" : ""}>
-        <PermissionsEditor hidePresets perms={perms} setPerms={setPerms} {...extras} />
+        <PermissionsEditor hidePresets showHomeTiles homeTilesNote={<ChangedForPeople roleName={role.name} />} perms={perms} setPerms={setPerms} {...extras} />
       </fieldset>
 
       <div className="mt-6 border-t border-[#E5E7EB] pt-5">
@@ -219,6 +226,7 @@ function CreateRole({ roles, onDone }: { roles: TeamRole[]; onDone: (id?: string
   const create = () => {
     if (!name.trim()) { toast.error("Give the role a name"); return; }
     if (teamRolesStore.nameTaken(name)) { toast.error(`There is already a role called ${name.trim()}`); return; }
+    if (noTiles(perms)) { toast.error("Pick at least 1 Home tile"); return; }
     const role = teamRolesStore.create(name, perms, from.name);
     toast.success(`${role.name} created`);
     onDone(role.id);
@@ -255,7 +263,23 @@ function CreateRole({ roles, onDone }: { roles: TeamRole[]; onDone: (id?: string
         </label>
       </div>
 
-      <PermissionsEditor hidePresets perms={perms} setPerms={setPerms} {...extras} />
+      <PermissionsEditor hidePresets showHomeTiles perms={perms} setPerms={setPerms} {...extras} />
+    </div>
+  );
+}
+
+/** Under the role's tiles: who in it has a place changed for him only. Those places stay as set for him. */
+function ChangedForPeople({ roleName }: { roleName: string }) {
+  const team = useSyncExternalStore(teamStore.subscribe, teamStore.getSnapshot);
+  const overrides = useSyncExternalStore(homeTilesStore.subscribe, homeTilesStore.getSnapshot);
+  const list = team
+    .filter((m) => m.role.toLowerCase() === roleName.toLowerCase())
+    .map((m) => ({ name: m.name, places: Object.keys(overrides[m.email.toLowerCase()] ?? {}).sort() }))
+    .filter((x) => x.places.length);
+  if (!list.length) return null;
+  return (
+    <div className="mt-2 text-[12px] text-[#B45309]">
+      Changed for {list.map((x) => `${x.name} (place ${x.places.join(", ")})`).join(", ")}. Those places stay as set for {list.length === 1 ? "him" : "them"}; change them in Users → Edit.
     </div>
   );
 }

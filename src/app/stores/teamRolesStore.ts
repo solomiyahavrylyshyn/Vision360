@@ -2,13 +2,15 @@
 // every module with its level, plus the Mobile app section (W-03). Editing a
 // role writes a line to the role's Activity ("Helen Smith turned off Price book
 // in More"). Your own role is read-only: "ask the Owner or another admin".
-// Home tiles are not on the role — they're fixed per role (A12, Nov 2).
+// Home tiles in the app are on the role too (Mobile app → Home tiles in the app,
+// Marek Dec 2026); one person can have a place changed for him (homeTilesStore).
 import { createSettingsSync } from "./settingsSync";
 import { teamStore } from "./teamStore";
 import {
   adminPreset, employeePreset, technicianPreset, defaultMobileApp,
   type PermissionsState,
 } from "../components/PermissionsEditor";
+import { defaultTilesForRole, normalizeTiles, tileLabel } from "../constants/homeTiles";
 
 export interface TeamRole { id: string; name: string; builtIn?: boolean; perms: PermissionsState }
 export interface RoleActivity { id: string; roleId: string; actor: string; text: string; at: string }
@@ -30,15 +32,47 @@ const dispatcherPerms: PermissionsState = {
 // "All own jobs" so their Scheduled, not-yet-dispatched jobs reach the phone too.
 const WARRANTY_ROLE: TeamRole = { id: "warranty", name: "Warranty Technician", perms: technicianPreset };
 
+// Roles with their own Home tiles (Marek, Dec 2026). Technician is the service
+// technician (1, 2, 5, 6).
+const SALES_ROLE: TeamRole = {
+  id: "salesperson", name: "Salesperson",
+  perms: { ...technicianPreset, estimates: { enabled: true, level: "viewCreateEdit" }, mobileApp: { ...technicianPreset.mobileApp!, homeTiles: [1, 2, 3, 4] } },
+};
+const INSTALLER_ROLE: TeamRole = {
+  id: "installer", name: "Field Installer",
+  perms: { ...technicianPreset, mobileApp: { ...technicianPreset.mobileApp!, modules: { mySchedule: true, priceBook: false }, homeTiles: [5, 11, null, null] } },
+};
+const HELPER_ROLE: TeamRole = {
+  id: "helper", name: "Helper",
+  perms: { ...technicianPreset, mobileApp: { ...technicianPreset.mobileApp!, modules: { mySchedule: true, priceBook: false }, homeTiles: [5, null, null, null] } },
+};
+const MANAGER_ROLE: TeamRole = {
+  id: "manager", name: "Manager",
+  perms: { ...employeePreset, schedule: { enabled: true, level: "viewAll" }, reports: true, webApp: true, mobileApp: { ...defaultMobileApp, homeTiles: [8, 9, null, null] } },
+};
+// Added to lists saved before they existed.
+const ADDED_ROLES = [WARRANTY_ROLE, SALES_ROLE, INSTALLER_ROLE, MANAGER_ROLE, HELPER_ROLE];
+
 const SEED_ROLES: TeamRole[] = [
   { id: "admin", name: "Admin", builtIn: true, perms: adminPreset },
   { id: "employee", name: "Employee", builtIn: true, perms: employeePreset },
   { id: "technician", name: "Technician", builtIn: true, perms: technicianPreset },
   { id: "dispatcher", name: "Dispatcher", perms: dispatcherPerms },
-  WARRANTY_ROLE,
+  ...ADDED_ROLES,
 ];
-/** Lists saved before the warranty role existed get it added. */
-const withWarranty = (roles: TeamRole[]): TeamRole[] => (roles.some((r) => r.id === WARRANTY_ROLE.id) ? roles : [...roles, WARRANTY_ROLE]);
+/** Lists saved before the warranty / tile roles existed get them added (unless the name is taken);
+ *  roles saved before Home tiles get their role's default tiles. */
+const withAddedRoles = (roles: TeamRole[]): TeamRole[] => {
+  const out = [...roles];
+  for (const add of ADDED_ROLES) {
+    if (!out.some((r) => r.id === add.id || r.name.toLowerCase() === add.name.toLowerCase())) out.push(add);
+  }
+  return out.map((r) => {
+    const m = r.perms.mobileApp ?? defaultMobileApp;
+    if (Array.isArray(m.homeTiles) && m.homeTiles.length === 4) return r;
+    return { ...r, perms: { ...r.perms, mobileApp: { ...m, homeTiles: normalizeTiles(m.homeTiles, defaultTilesForRole(r.name)) } } };
+  });
+};
 
 const SEED_ACTIVITY: RoleActivity[] = [
   { id: "ra1", roleId: "technician", actor: "Helen Smith", text: "turned off Price book in More", at: "2026-11-11T10:05:00" },
@@ -50,7 +84,7 @@ const KEY = "vision360.teamRoles.v1";
 const read = (): State => {
   try {
     const raw = localStorage.getItem(KEY); const p = raw ? JSON.parse(raw) : null;
-    if (p && Array.isArray(p.roles) && p.roles.length) return { roles: withWarranty(p.roles), activity: Array.isArray(p.activity) ? p.activity : [] };
+    if (p && Array.isArray(p.roles) && p.roles.length) return { roles: withAddedRoles(p.roles), activity: Array.isArray(p.activity) ? p.activity : [] };
   } catch { /* ignore */ }
   return { roles: SEED_ROLES, activity: SEED_ACTIVITY };
 };
@@ -68,7 +102,7 @@ export const teamRolesStore = {
   subscribe(l: () => void) {
     listeners.add(l);
     sync.hydrate(state, (v) => {
-      if (v && Array.isArray(v.roles) && v.roles.length) { state = { roles: withWarranty(v.roles), activity: v.activity ?? [] }; try { localStorage.setItem(KEY, JSON.stringify(state)); } catch { /* ignore */ } listeners.forEach((x) => x()); }
+      if (v && Array.isArray(v.roles) && v.roles.length) { state = { roles: withAddedRoles(v.roles), activity: v.activity ?? [] }; try { localStorage.setItem(KEY, JSON.stringify(state)); } catch { /* ignore */ } listeners.forEach((x) => x()); }
     });
     return () => listeners.delete(l);
   },
@@ -154,6 +188,10 @@ export function describeChanges(a: PermissionsState, b: PermissionsState): strin
   if (ma.modules.priceBook !== mb.modules.priceBook) out.push(`${onOff(mb.modules.priceBook)} Price book in More`);
   if (ma.photoQuality !== mb.photoQuality) out.push(`set Photo upload quality to ${PHOTO[mb.photoQuality]}`);
   if (ma.language !== mb.language) out.push(`set the app language to ${mb.language === "en" ? "English" : "Spanish"}`);
+  const ta = normalizeTiles(ma.homeTiles, [1, 2, 3, 4]), tb = normalizeTiles(mb.homeTiles, [1, 2, 3, 4]);
+  ta.forEach((t, i) => {
+    if (t !== tb[i]) out.push(tb[i] == null ? `emptied Home tile place ${i + 1}` : `set Home tile place ${i + 1} to ${tileLabel(tb[i])}`);
+  });
   return out;
 }
 
