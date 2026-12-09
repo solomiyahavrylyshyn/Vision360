@@ -311,6 +311,7 @@ export function PermissionsEditor({
 }) {
   const [showSavePresetInput, setShowSavePresetInput] = useState(false);
   const [newPresetName, setNewPresetName] = useState("");
+  const [tab, setTab] = useState<"web" | "mobile">(perms.webApp === false ? "mobile" : "web");
 
   const applyPreset = (next: PresetId) => {
     setPreset(next);
@@ -356,190 +357,9 @@ export function PermissionsEditor({
     toast.success(`Deleted preset "${target.name}"`);
   };
 
-  return (
+  // The permissions both apps use (one set, shown on both tabs) and the web-only ones.
+  const sharedSections = (
     <>
-      {/* Preset roles */}
-      {!hidePresets && (
-      <div className="pb-5">
-        <h3 className="text-[14px] text-[#1A2332] mb-1" style={{ fontWeight: 600 }}>Preset permission levels</h3>
-        <p className="text-[12px] text-[#6B7280] mb-3">Start with a preset permission level, and customize further as needed.</p>
-        <div className="flex flex-col gap-2">
-          <Radio
-            checked={preset === "admin"}
-            onClick={() => applyPreset("admin")}
-            label="Admin"
-            description="Full access to the account including billing, settings, and all user permissions."
-          />
-          <Radio
-            checked={preset === "employee"}
-            onClick={() => applyPreset("employee")}
-            label="Employee"
-            description="View and complete their own schedule, track time, see assigned jobs and clients."
-          />
-          <Radio
-            checked={preset === "technician"}
-            onClick={() => applyPreset("technician")}
-            label="Technician"
-            description="Works in the technician app only: active jobs, My schedule and Price book."
-          />
-
-          {/* Saved custom presets */}
-          {customPresets.map(cp => (
-            <div key={cp.id} className="flex items-start justify-between gap-2 group">
-              <div className="flex-1">
-                <Radio
-                  checked={preset === cp.id}
-                  onClick={() => applyPreset(cp.id)}
-                  label={cp.name}
-                  description="Saved custom preset."
-                />
-              </div>
-              <button
-                type="button"
-                onClick={() => deleteCustomPreset(cp.id)}
-                className="opacity-0 group-hover:opacity-100 text-[#9CA3AF] hover:text-[#DC2626] transition-opacity p-1"
-                title={`Delete "${cp.name}"`}
-              >
-                <span className="material-icons" style={{ fontSize: "18px" }}>delete</span>
-              </button>
-            </div>
-          ))}
-
-          <Radio
-            checked={preset === "custom"}
-            onClick={() => applyPreset("custom")}
-            label="Custom"
-            description="Fine-tune each permission below."
-          />
-        </div>
-
-        {/* Save-as-preset inline form */}
-        {preset === "custom" && (
-          <div className="mt-3 pl-7">
-            {showSavePresetInput ? (
-              <div className="flex items-center gap-2">
-                <input
-                  type="text"
-                  autoFocus
-                  value={newPresetName}
-                  onChange={e => setNewPresetName(e.target.value)}
-                  onKeyDown={e => {
-                    if (e.key === "Enter") {
-                      e.preventDefault();
-                      saveAsCustomPreset();
-                    } else if (e.key === "Escape") {
-                      setShowSavePresetInput(false);
-                      setNewPresetName("");
-                    }
-                  }}
-                  placeholder="e.g. Field Tech, Dispatcher"
-                  className="h-8 px-2.5 text-[13px] border border-[#E5E7EB] rounded-md outline-none focus:border-[#4A6FA5] w-[220px]"
-                />
-                <button
-                  type="button"
-                  onClick={saveAsCustomPreset}
-                  className="h-8 px-3 rounded-md bg-[#4A6FA5] hover:bg-[#3d5a85] text-white text-[12px]"
-                  style={{ fontWeight: 600 }}
-                >
-                  Save
-                </button>
-                <button
-                  type="button"
-                  onClick={() => { setShowSavePresetInput(false); setNewPresetName(""); }}
-                  className="h-8 px-2 text-[#6B7280] hover:text-[#1A2332] text-[12px]"
-                >
-                  Cancel
-                </button>
-              </div>
-            ) : (
-              <button
-                type="button"
-                onClick={() => setShowSavePresetInput(true)}
-                className="inline-flex items-center gap-1 text-[13px] text-[#4A6FA5] hover:underline"
-                style={{ fontWeight: 500 }}
-              >
-                <span className="material-icons" style={{ fontSize: "16px" }}>add</span>
-                Save current settings as preset
-              </button>
-            )}
-          </div>
-        )}
-      </div>
-      )}
-
-      {/* App access, per user (W-03) */}
-      {(() => {
-        const m = perms.mobileApp ?? defaultMobileApp;
-        const setM = (patch: Partial<MobileAppPerms>) => editPerms(p => ({ ...p, mobileApp: { ...(p.mobileApp ?? defaultMobileApp), ...patch } }));
-        return (
-          <div className="border-t border-[#E5E7EB] py-5">
-            <h4 className="text-[14px] text-[#1A2332]" style={{ fontWeight: 600 }}>Mobile app</h4>
-            <p className="mb-2 mt-0.5 text-[12px] text-[#6B7280]">What they can do in the technician app, and whether they can sign in to the web app.</p>
-            <div className="divide-y divide-[#F1F3F7]">
-              <SettingRow label="Can use the technician app">
-                <Toggle on={m.enabled} onChange={v => setM({ enabled: v })} />
-              </SettingRow>
-              {m.enabled && (
-                <>
-                  <SettingRow label="Jobs he sees in the app">
-                    <Radio checked={m.jobsScope === "active"} onClick={() => setM({ jobsScope: "active" })} label="Active jobs only" />
-                    <Radio checked={m.jobsScope === "allOwn"} onClick={() => setM({ jobsScope: "allOwn" })} label="All own jobs (warranty technicians)" />
-                  </SettingRow>
-                  <div className="pb-3 text-[12px] leading-[18px] text-[#6B7280]">
-                    {m.jobsScope === "allOwn"
-                      ? <>Their jobs that aren&apos;t dispatched yet also go to the phone — any date, and jobs with no date. In the app they&apos;re under <b style={{ fontWeight: 600 }}>Upcoming</b>, marked <b style={{ fontWeight: 600 }}>Not dispatched yet</b>; En route and Start work once you dispatch the job.</>
-                      : <>Only dispatched jobs and jobs in progress. Switching from All own jobs removes the other jobs from phones at the next sync — except a job with something still waiting to be sent.</>}
-                  </div>
-                  <SettingRow label="Modules in More">
-                    <Check checked={m.modules.mySchedule} onChange={v => setM({ modules: { ...m.modules, mySchedule: v } })} label="My schedule" />
-                    <Check checked={m.modules.priceBook} onChange={v => setM({ modules: { ...m.modules, priceBook: v } })} label="Price book" />
-                  </SettingRow>
-                  <SettingRow label="Photo upload quality" hint="Smaller photos keep your storage cost down">
-                    {(["fast", "balanced", "high"] as const).map(q => (
-                      <Radio key={q} checked={m.photoQuality === q} onClick={() => setM({ photoQuality: q })} label={{ fast: "Fast upload", balanced: "Balanced", high: "High detail" }[q]} />
-                    ))}
-                  </SettingRow>
-                  <SettingRow label="Wi-Fi only for large downloads" hint="The price book, files and older history wait for Wi-Fi. Small sync still runs on mobile data.">
-                    <Toggle on={!!m.wifiOnlyLargeDownloads} onChange={v => setM({ wifiOnlyLargeDownloads: v })} />
-                  </SettingRow>
-                  <SettingRow label="Location required to start a job" hint="Start works only when the phone's location is near the job's address.">
-                    <Toggle on={!!m.locationRequiredToStart} onChange={v => setM({ locationRequiredToStart: v })} />
-                  </SettingRow>
-                  <div className="pb-2 text-[12px] leading-[18px] text-[#6B7280]">Technicians see both in the app under Settings → <b style={{ fontWeight: 600 }}>Set by your company</b>, locked.</div>
-                  <SettingRow label="Language">
-                    <Radio checked={m.language === "en"} onClick={() => setM({ language: "en" })} label="English" />
-                    <Radio checked={m.language === "es"} onClick={() => setM({ language: "es" })} label="Spanish" />
-                  </SettingRow>
-                  {showHomeTiles && (() => {
-                    const tiles = normalizeTiles(m.homeTiles, defaultMobileApp.homeTiles!);
-                    return (
-                      <div className="py-3">
-                        <div className="text-[13px] text-[#1A2332]" style={{ fontWeight: 500 }}>Home tiles in the app</div>
-                        <div className="mb-2 text-[12px] text-[#6B7280]">4 places on the app's Home. Pick a tile for each place, or leave it empty.</div>
-                        <HomeTilesGrid tiles={tiles} onChange={(i, t) => setM({ homeTiles: tiles.map((x, j) => (j === i ? t : x)) })} />
-                        <div className="mt-2 text-[12px] text-[#6B7280]">{TILE_COUNT_HINT}</div>
-                        {tileCount(tiles) === 0 && <div className="mt-1 text-[12px] text-[#DC2626]" style={{ fontWeight: 500 }}>Pick at least 1 tile.</div>}
-                        <div className="mt-1 text-[12px] text-[#6B7280]">{CATALOG_NOTE}</div>
-                        {homeTilesNote}
-                      </div>
-                    );
-                  })()}
-                </>
-              )}
-              <SettingRow label="Can use the web app">
-                <Toggle on={perms.webApp ?? true} onChange={v => editPerms(p => ({ ...p, webApp: v }))} />
-              </SettingRow>
-              {perms.webApp === false && (
-                <div className="text-[12px] text-[#6B7280]">
-                  Signing in on the web shows a page with a QR code to get the technician app.{" "}
-                  <a href="/app-only" target="_blank" rel="noreferrer" className="text-[#4A6FA5] hover:underline" style={{ fontWeight: 500 }}>Preview</a>
-                </div>
-              )}
-            </div>
-          </div>
-        );
-      })()}
-
       {/* Schedule */}
       <FeatureSection
         title="Schedule"
@@ -752,11 +572,13 @@ export function PermissionsEditor({
             }[level]}
           />
         ))}
+        {tab === "web" && (
         <div className="mt-2 border-t border-[#F1F3F7] pt-1">
-          <SettingRow label="Set invoice status by hand" hint="Change an invoice's status directly, without sending it or recording a payment.">
+          <SettingRow label="Set invoice status by hand" hint="Web app only. Change an invoice's status directly, without sending it or recording a payment.">
             <Toggle on={!!perms.setInvoiceStatus} onChange={v => editPerms(p => ({ ...p, setInvoiceStatus: v }))} />
           </SettingRow>
         </div>
+        )}
       </FeatureSection>
 
       {/* Payments */}
@@ -789,7 +611,11 @@ export function PermissionsEditor({
         onToggle={v => editPerms(p => ({ ...p, clientCommunications: v }))}
       />
 
-      {/* Reports */}
+    </>
+  );
+  const webOnly = (
+    <>
+      {/* Reports: web app only */}
       <FeatureSection
         title="Reports"
         description="Users will only be able to see reports available to them based on their other permissions."
@@ -802,6 +628,239 @@ export function PermissionsEditor({
           <ReportAccessPanel value={reportAccess} onChange={setReportAccess} />
         </div>
       )}
+    </>
+  );
+
+  return (
+    <>
+      {/* Preset roles */}
+      {!hidePresets && (
+      <div className="pb-5">
+        <h3 className="text-[14px] text-[#1A2332] mb-1" style={{ fontWeight: 600 }}>Preset permission levels</h3>
+        <p className="text-[12px] text-[#6B7280] mb-3">Start with a preset permission level, and customize further as needed.</p>
+        <div className="flex flex-col gap-2">
+          <Radio
+            checked={preset === "admin"}
+            onClick={() => applyPreset("admin")}
+            label="Admin"
+            description="Full access to the account including billing, settings, and all user permissions."
+          />
+          <Radio
+            checked={preset === "employee"}
+            onClick={() => applyPreset("employee")}
+            label="Employee"
+            description="View and complete their own schedule, track time, see assigned jobs and clients."
+          />
+          <Radio
+            checked={preset === "technician"}
+            onClick={() => applyPreset("technician")}
+            label="Technician"
+            description="Works in the technician app only: active jobs, My schedule and Price book."
+          />
+
+          {/* Saved custom presets */}
+          {customPresets.map(cp => (
+            <div key={cp.id} className="flex items-start justify-between gap-2 group">
+              <div className="flex-1">
+                <Radio
+                  checked={preset === cp.id}
+                  onClick={() => applyPreset(cp.id)}
+                  label={cp.name}
+                  description="Saved custom preset."
+                />
+              </div>
+              <button
+                type="button"
+                onClick={() => deleteCustomPreset(cp.id)}
+                className="opacity-0 group-hover:opacity-100 text-[#9CA3AF] hover:text-[#DC2626] transition-opacity p-1"
+                title={`Delete "${cp.name}"`}
+              >
+                <span className="material-icons" style={{ fontSize: "18px" }}>delete</span>
+              </button>
+            </div>
+          ))}
+
+          <Radio
+            checked={preset === "custom"}
+            onClick={() => applyPreset("custom")}
+            label="Custom"
+            description="Fine-tune each permission below."
+          />
+        </div>
+
+        {/* Save-as-preset inline form */}
+        {preset === "custom" && (
+          <div className="mt-3 pl-7">
+            {showSavePresetInput ? (
+              <div className="flex items-center gap-2">
+                <input
+                  type="text"
+                  autoFocus
+                  value={newPresetName}
+                  onChange={e => setNewPresetName(e.target.value)}
+                  onKeyDown={e => {
+                    if (e.key === "Enter") {
+                      e.preventDefault();
+                      saveAsCustomPreset();
+                    } else if (e.key === "Escape") {
+                      setShowSavePresetInput(false);
+                      setNewPresetName("");
+                    }
+                  }}
+                  placeholder="e.g. Field Tech, Dispatcher"
+                  className="h-8 px-2.5 text-[13px] border border-[#E5E7EB] rounded-md outline-none focus:border-[#4A6FA5] w-[220px]"
+                />
+                <button
+                  type="button"
+                  onClick={saveAsCustomPreset}
+                  className="h-8 px-3 rounded-md bg-[#4A6FA5] hover:bg-[#3d5a85] text-white text-[12px]"
+                  style={{ fontWeight: 600 }}
+                >
+                  Save
+                </button>
+                <button
+                  type="button"
+                  onClick={() => { setShowSavePresetInput(false); setNewPresetName(""); }}
+                  className="h-8 px-2 text-[#6B7280] hover:text-[#1A2332] text-[12px]"
+                >
+                  Cancel
+                </button>
+              </div>
+            ) : (
+              <button
+                type="button"
+                onClick={() => setShowSavePresetInput(true)}
+                className="inline-flex items-center gap-1 text-[13px] text-[#4A6FA5] hover:underline"
+                style={{ fontWeight: 500 }}
+              >
+                <span className="material-icons" style={{ fontSize: "16px" }}>add</span>
+                Save current settings as preset
+              </button>
+            )}
+          </div>
+        )}
+      </div>
+      )}
+
+      {/* Web app / Mobile app tabs (Marek, 08.12): each tab has its own door; the shared
+          permissions show on both tabs and are one set, so a change on one tab is on the other too. */}
+      {(() => {
+        const m = perms.mobileApp ?? defaultMobileApp;
+        const setM = (patch: Partial<MobileAppPerms>) => editPerms(p => ({ ...p, mobileApp: { ...(p.mobileApp ?? defaultMobileApp), ...patch } }));
+        const webOn = perms.webApp ?? true;
+        const appOn = m.enabled;
+        const TabBtn = ({ id, label, on }: { id: "web" | "mobile"; label: string; on: boolean }) => (
+          <button
+            type="button"
+            onClick={() => setTab(id)}
+            className={`-mb-px inline-flex items-center gap-2 border-b-2 px-1 pb-2.5 text-[14px] transition-colors ${tab === id ? "border-[#4A6FA5] text-[#1A2332]" : "border-transparent text-[#6B7280] hover:text-[#1A2332]"}`}
+            style={{ fontWeight: 600 }}
+          >
+            <span className="material-icons" style={{ fontSize: 18 }}>{id === "web" ? "computer" : "smartphone"}</span>
+            {label}
+            <span className={`rounded-full px-2 py-px text-[11px] ${on ? "bg-[#DCFCE7] text-[#15803D]" : "bg-[#F3F4F6] text-[#6B7280]"}`} style={{ fontWeight: 600 }}>{on ? "On" : "Off"}</span>
+          </button>
+        );
+        const sharedNote = (other: string) => (
+          <div className="mt-5 flex items-start gap-2 rounded-lg bg-[#F5F8FC] px-3 py-2.5 text-[12px] leading-[18px] text-[#3B5B8A]">
+            <span className="material-icons shrink-0" style={{ fontSize: 16 }}>sync</span>
+            <span><b style={{ fontWeight: 600 }}>Shared with the {other}.</b> One set of permissions for the role: a change here is the same on the {other} tab.</span>
+          </div>
+        );
+        const closed = (what: string, other: string, otherOn: boolean) => (
+          <div className="mt-3 rounded-lg border border-dashed border-[#D1D5DB] bg-[#F9FAFB] px-4 py-5 text-center">
+            <span className="material-icons text-[#9CA3AF]" style={{ fontSize: 22 }}>lock</span>
+            <div className="mt-1 text-[13px] text-[#1A2332]" style={{ fontWeight: 600 }}>{what} is closed for this role</div>
+            <div className="mt-0.5 text-[12px] text-[#6B7280]">{otherOn ? `Its settings are hidden. The shared permissions still apply in the ${other}.` : "Its settings are hidden. Turn it on to set them."}</div>
+          </div>
+        );
+        return (
+          <div className="border-t border-[#E5E7EB] pt-4">
+            <div className="flex gap-6 border-b border-[#E5E7EB]">
+              <TabBtn id="web" label="Web app" on={webOn} />
+              <TabBtn id="mobile" label="Mobile app" on={appOn} />
+            </div>
+
+            {tab === "web" ? (
+              <div className="py-4">
+                <SettingRow label="Can sign in to the web app" hint="Off: the web shows a page with a QR code to get the technician app.">
+                  <Toggle on={webOn} onChange={v => editPerms(p => ({ ...p, webApp: v }))} />
+                </SettingRow>
+                {!webOn && (
+                  <div className="text-[12px] text-[#6B7280]">
+                    <a href="/app-only" target="_blank" rel="noreferrer" className="text-[#4A6FA5] hover:underline" style={{ fontWeight: 500 }}>Preview the QR page</a>
+                  </div>
+                )}
+                {webOn ? (
+                  <>
+                    {webOnly}
+                    {sharedNote("Mobile app")}
+                    {sharedSections}
+                  </>
+                ) : closed("The web app", "technician app", appOn)}
+              </div>
+            ) : (
+              <div className="py-4">
+                <SettingRow label="Can use the technician app" hint="Off: the app refuses sign-in for this role.">
+                  <Toggle on={appOn} onChange={v => setM({ enabled: v })} />
+                </SettingRow>
+                {appOn ? (
+                  <>
+                    <div className="divide-y divide-[#F1F3F7]">
+
+                  <SettingRow label="Jobs he sees in the app">
+                    <Radio checked={m.jobsScope === "active"} onClick={() => setM({ jobsScope: "active" })} label="Active jobs only" />
+                    <Radio checked={m.jobsScope === "allOwn"} onClick={() => setM({ jobsScope: "allOwn" })} label="All own jobs (warranty technicians)" />
+                  </SettingRow>
+                  <div className="pb-3 text-[12px] leading-[18px] text-[#6B7280]">
+                    {m.jobsScope === "allOwn"
+                      ? <>Their jobs that aren&apos;t dispatched yet also go to the phone — any date, and jobs with no date. In the app they&apos;re under <b style={{ fontWeight: 600 }}>Upcoming</b>, marked <b style={{ fontWeight: 600 }}>Not dispatched yet</b>; En route and Start work once you dispatch the job.</>
+                      : <>Only dispatched jobs and jobs in progress. Switching from All own jobs removes the other jobs from phones at the next sync — except a job with something still waiting to be sent.</>}
+                  </div>
+                  <SettingRow label="Modules in More">
+                    <Check checked={m.modules.mySchedule} onChange={v => setM({ modules: { ...m.modules, mySchedule: v } })} label="My schedule" />
+                    <Check checked={m.modules.priceBook} onChange={v => setM({ modules: { ...m.modules, priceBook: v } })} label="Price book" />
+                  </SettingRow>
+                  <SettingRow label="Photo upload quality" hint="Smaller photos keep your storage cost down">
+                    {(["fast", "balanced", "high"] as const).map(q => (
+                      <Radio key={q} checked={m.photoQuality === q} onClick={() => setM({ photoQuality: q })} label={{ fast: "Fast upload", balanced: "Balanced", high: "High detail" }[q]} />
+                    ))}
+                  </SettingRow>
+                  <SettingRow label="Wi-Fi only for large downloads" hint="The price book, files and older history wait for Wi-Fi. Small sync still runs on mobile data.">
+                    <Toggle on={!!m.wifiOnlyLargeDownloads} onChange={v => setM({ wifiOnlyLargeDownloads: v })} />
+                  </SettingRow>
+                  <SettingRow label="Location required to start a job" hint="Start works only when the phone's location is near the job's address.">
+                    <Toggle on={!!m.locationRequiredToStart} onChange={v => setM({ locationRequiredToStart: v })} />
+                  </SettingRow>
+                  <div className="pb-2 text-[12px] leading-[18px] text-[#6B7280]">Technicians see both in the app under Settings → <b style={{ fontWeight: 600 }}>Set by your company</b>, locked.</div>
+                  <SettingRow label="Language">
+                    <Radio checked={m.language === "en"} onClick={() => setM({ language: "en" })} label="English" />
+                    <Radio checked={m.language === "es"} onClick={() => setM({ language: "es" })} label="Spanish" />
+                  </SettingRow>
+                  {showHomeTiles && (() => {
+                    const tiles = normalizeTiles(m.homeTiles, defaultMobileApp.homeTiles!);
+                    return (
+                      <div className="py-3">
+                        <div className="text-[13px] text-[#1A2332]" style={{ fontWeight: 500 }}>Home tiles in the app</div>
+                        <div className="mb-2 text-[12px] text-[#6B7280]">4 places on the app's Home. Pick a tile for each place, or leave it empty.</div>
+                        <HomeTilesGrid tiles={tiles} onChange={(i, t) => setM({ homeTiles: tiles.map((x, j) => (j === i ? t : x)) })} />
+                        <div className="mt-2 text-[12px] text-[#6B7280]">{TILE_COUNT_HINT}</div>
+                        {tileCount(tiles) === 0 && <div className="mt-1 text-[12px] text-[#DC2626]" style={{ fontWeight: 500 }}>Pick at least 1 tile.</div>}
+                        <div className="mt-1 text-[12px] text-[#6B7280]">{CATALOG_NOTE}</div>
+                        {homeTilesNote}
+                      </div>
+                    );
+                  })()}
+                    </div>
+                    {sharedNote("Web app")}
+                    {sharedSections}
+                  </>
+                ) : closed("The technician app", "web app", webOn)}
+              </div>
+            )}
+          </div>
+        );
+      })()}
     </>
   );
 }
