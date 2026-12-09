@@ -767,13 +767,6 @@ export function PermissionsEditor({
             <span><b style={{ fontWeight: 600 }}>Shared with the {other}.</b> One set of permissions for the role: a change here is the same on the {other} tab.</span>
           </div>
         );
-        const closed = (what: string, other: string, otherOn: boolean) => (
-          <div className="mt-3 rounded-lg border border-dashed border-[#D1D5DB] bg-[#F9FAFB] px-4 py-5 text-center">
-            <span className="material-icons text-[#9CA3AF]" style={{ fontSize: 22 }}>lock</span>
-            <div className="mt-1 text-[13px] text-[#1A2332]" style={{ fontWeight: 600 }}>{what} is closed for this role</div>
-            <div className="mt-0.5 text-[12px] text-[#6B7280]">{otherOn ? `Its settings are hidden. The shared permissions still apply in the ${other}.` : "Its settings are hidden. Turn it on to set them."}</div>
-          </div>
-        );
         return (
           <div className="border-t border-[#E5E7EB] pt-4">
             <div className="flex gap-6 border-b border-[#E5E7EB]">
@@ -786,18 +779,13 @@ export function PermissionsEditor({
                 <SettingRow label="Can sign in to the web app" hint="Off: the web shows a page with a QR code to get the technician app.">
                   <Toggle on={webOn} onChange={v => editPerms(p => ({ ...p, webApp: v }))} />
                 </SettingRow>
-                {!webOn && (
-                  <div className="text-[12px] text-[#6B7280]">
-                    <a href="/app-only" target="_blank" rel="noreferrer" className="text-[#4A6FA5] hover:underline" style={{ fontWeight: 500 }}>Preview the QR page</a>
-                  </div>
-                )}
                 {webOn ? (
                   <>
                     {webOnly}
                     {sharedNote("Mobile app")}
                     {sharedSections}
                   </>
-                ) : closed("The web app", "technician app", appOn)}
+                ) : null}
               </div>
             ) : (
               <div className="py-4">
@@ -855,7 +843,7 @@ export function PermissionsEditor({
                     {sharedNote("Web app")}
                     {sharedSections}
                   </>
-                ) : closed("The technician app", "web app", webOn)}
+                ) : null}
               </div>
             )}
           </div>
