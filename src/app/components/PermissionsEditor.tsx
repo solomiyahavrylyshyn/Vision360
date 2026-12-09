@@ -67,6 +67,10 @@ export interface MobileAppPerms {
   /** Modules under More in the app. */
   modules: { mySchedule: boolean; priceBook: boolean };
   photoQuality: "fast" | "balanced" | "high";
+  /** 34.WEB (9700): large downloads (price book, files, older history) wait for Wi-Fi. Off by default; optional so older roles still load. */
+  wifiOnlyLargeDownloads?: boolean;
+  /** 34.WEB (9700): Start needs the technician's location inside the company's distance. Off by default. */
+  locationRequiredToStart?: boolean;
   language: "en" | "es";
   /** Home tiles in the app: the tile number in places 1..4, null = empty (see constants/homeTiles).
    *  Optional so roles saved before it still load — teamRolesStore fills it from the role's defaults. */
@@ -495,6 +499,13 @@ export function PermissionsEditor({
                       <Radio key={q} checked={m.photoQuality === q} onClick={() => setM({ photoQuality: q })} label={{ fast: "Fast upload", balanced: "Balanced", high: "High detail" }[q]} />
                     ))}
                   </SettingRow>
+                  <SettingRow label="Wi-Fi only for large downloads" hint="The price book, files and older history wait for Wi-Fi. Small sync still runs on mobile data.">
+                    <Toggle on={!!m.wifiOnlyLargeDownloads} onChange={v => setM({ wifiOnlyLargeDownloads: v })} />
+                  </SettingRow>
+                  <SettingRow label="Location required to start a job" hint="Start works only when the phone's location is near the job's address.">
+                    <Toggle on={!!m.locationRequiredToStart} onChange={v => setM({ locationRequiredToStart: v })} />
+                  </SettingRow>
+                  <div className="pb-2 text-[12px] leading-[18px] text-[#6B7280]">Technicians see both in the app under Settings → <b style={{ fontWeight: 600 }}>Set by your company</b>, locked.</div>
                   <SettingRow label="Language">
                     <Radio checked={m.language === "en"} onClick={() => setM({ language: "en" })} label="English" />
                     <Radio checked={m.language === "es"} onClick={() => setM({ language: "es" })} label="Spanish" />

@@ -4665,18 +4665,37 @@ export function Settings() {
                     </SectionCard>
 
                     {/* Job Statuses */}
-                    <SectionCard title="Job Statuses" description="Statuses track each job through its lifecycle. Eight system statuses are built in, and you can add custom statuses to match your workflow.">
+                    <SectionCard title="Job Statuses" description="Statuses track each job through its lifecycle. Eight system statuses are built in: you can rename them and change their colour, but not delete them. You can add custom statuses to match your workflow.">
                       {/* System statuses — fixed labels, consistent across the app (Figma 254:21177) */}
                       <div className="mt-2">
                         <div className="text-[13px] text-[#1A2332] mb-0.5" style={{ fontWeight: 500 }}>System statuses</div>
-                        <div className="text-[12px] text-[#6B7280] mb-2">The eight built-in statuses (Unscheduled / Scheduled / Dispatched / En Route / In Progress / Paused / Completed / Cancelled) cover the full job lifecycle and stay consistent across the app.</div>
+                        <div className="text-[12px] text-[#6B7280] mb-2">The eight built-in statuses (Unscheduled / Scheduled / Dispatched / En Route / In Progress / Paused / Completed / Cancelled) cover the full job lifecycle. The app and the schedule board read them by their system key, so a new name or colour shows everywhere and nothing breaks. Click a name to rename it, the icon to change its colour.</div>
                         <div className="grid grid-cols-3 gap-3">
                           {jobStatuses.filter(s => s.core).map(s => (
                             <div key={s.id} className="flex items-center gap-3 rounded-lg border border-[#E5E7EB] px-3 py-2.5">
-                              <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg" style={{ background: s.bg }}>
+                              <button
+                                type="button"
+                                title="Change colour"
+                                onClick={() => {
+                                  const palette = [{ color: s.color, bg: s.bg }, ...STATUS_PALETTE.filter(p => p.color !== s.color)];
+                                  const i = palette.findIndex(p => p.color === s.color);
+                                  const next = palette[(i + 1) % palette.length];
+                                  setJobStatuses(jobStatuses.map(x => x.id === s.id ? { ...x, color: next.color, bg: next.bg } : x));
+                                }}
+                                className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg"
+                                style={{ background: s.bg }}
+                              >
                                 <span className="material-icons" style={{ fontSize: 16, color: s.color }}>{s.icon}</span>
-                              </div>
-                              <span className="min-w-0 flex-1 truncate text-[13px] text-[#1A2332]" style={{ fontWeight: 500 }}>{s.label}</span>
+                              </button>
+                              <input
+                                value={s.label}
+                                onChange={e => setJobStatuses(jobStatuses.map(x => x.id === s.id ? { ...x, label: e.target.value } : x))}
+                                onBlur={e => { if (!e.target.value.trim()) { const def = ({ unscheduled: "Unscheduled", scheduled: "Scheduled", dispatched: "Dispatched", enRoute: "En Route", inProgress: "In Progress", paused: "Paused", completed: "Completed", cancelled: "Cancelled" } as Record<string, string>)[s.id]; setJobStatuses(jobStatuses.map(x => x.id === s.id ? { ...x, label: def ?? x.label } : x)); } }}
+                                aria-label={`Rename ${s.label}`}
+                                className="min-w-0 flex-1 truncate bg-transparent text-[13px] text-[#1A2332] outline-none"
+                                style={{ fontWeight: 500 }}
+                              />
+                              <span className="material-icons shrink-0 text-[#9CA3AF]" style={{ fontSize: 16 }} title="System status: can't be deleted">lock</span>
                             </div>
                           ))}
                         </div>

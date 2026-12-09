@@ -918,6 +918,18 @@ export function JobDetail() {
   const [flagMenu, setFlagMenu] = useState<string | null>(null);
 
   const handleStatusChange = (newStatus: string) => {
+    // 2.WEB (9740): the server refuses Dispatched without a date, a time and a
+    // technician, and En Route / In Progress / Paused without a technician.
+    if (newStatus === "Dispatched" && (!job.startedOn || !job.startTime || !job.assignedTo)) {
+      setStatusDropdownOpen(false);
+      toast.error("Can't set Dispatched", { description: "A job needs a date, a time and a technician before it can be Dispatched." });
+      return;
+    }
+    if ((newStatus === "En Route" || newStatus === "In Progress" || newStatus === "Paused") && !job.assignedTo) {
+      setStatusDropdownOpen(false);
+      toast.error(`Can't set ${newStatus}`, { description: `A job needs a technician before it can be ${newStatus}.` });
+      return;
+    }
     // With a signature switched on in Settings → Jobs, the job can't move to
     // In progress / Completed until the client has signed (8932).
     const missing = missingSignature(jobKey, newStatus);

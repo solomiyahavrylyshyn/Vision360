@@ -187,6 +187,8 @@ export function describeChanges(a: PermissionsState, b: PermissionsState): strin
   if (ma.modules.mySchedule !== mb.modules.mySchedule) out.push(`${onOff(mb.modules.mySchedule)} My schedule in More`);
   if (ma.modules.priceBook !== mb.modules.priceBook) out.push(`${onOff(mb.modules.priceBook)} Price book in More`);
   if (ma.photoQuality !== mb.photoQuality) out.push(`set Photo upload quality to ${PHOTO[mb.photoQuality]}`);
+  if (!!ma.wifiOnlyLargeDownloads !== !!mb.wifiOnlyLargeDownloads) out.push(`${onOff(!!mb.wifiOnlyLargeDownloads)} Wi-Fi only for large downloads`);
+  if (!!ma.locationRequiredToStart !== !!mb.locationRequiredToStart) out.push(`${onOff(!!mb.locationRequiredToStart)} Location required to start a job`);
   if (ma.language !== mb.language) out.push(`set the app language to ${mb.language === "en" ? "English" : "Spanish"}`);
   const ta = normalizeTiles(ma.homeTiles, [1, 2, 3, 4]), tb = normalizeTiles(mb.homeTiles, [1, 2, 3, 4]);
   ta.forEach((t, i) => {
